@@ -1,8 +1,15 @@
 # VayuAlert
 
-VayuAlert is a mobile review desk for following a small software change from task to test to review. The first prototype uses one fictional college event, one prebuilt change, and no paid model or server API.
+A Telugu and English coastal bulletin for Visakhapatnam. It is a **college prototype**, not an official alert service and not a replacement for official warnings.
 
-## Start
+- The live view checks the NDMA SACHET feed. It separates current matching notices, a successful check with no match, a prior result, and an unavailable feed. Neither an empty list nor a failed check means the area is safe.
+- The cyclone drill is a separate, clearly labeled exercise. Its line on the illustrated map is fictional and is never shown as a live track. Read-aloud is optional and needs a supported device voice.
+- Language preference is stored on the device. This fixed-city pilot does not request or send your location.
+- No database, accounts, paid API keys, or background notifications. The prototype does not interpret an official notice as emergency advice or attempt to translate its instructions.
+
+Official source: [NDMA SACHET](https://sachet.ndma.gov.in/CapFeed).
+
+## Run locally
 
 Use Node.js 24.
 
@@ -11,22 +18,13 @@ npm ci
 npm run dev
 ```
 
-Open the address printed by Vite. Tap **Run guided demo** to check a failing export, apply the fix, verify the result, and download the patch. The browser runs the checks against bundled sample data and remembers the run on this device. This mode does not run AI or connect to GitHub.
+Open the address printed by Next.js. If the official feed cannot be reached, the live view shows that limitation. The exercise still works.
 
-## Try the private Git demo
-
-```sh
-npm run demo:local -- --pause-after-apply
-npm run demo:local
-```
-
-These commands operate inside a disposable sample Git repository and worktree under `.vayualert-demo`. The second command resumes the same job, verifies the export and creates one local commit. No remote push or pull request is sent. Repeat the second command to check that recovery does not create another commit.
-
-## Verify and deploy
+## Check and deploy
 
 ```sh
 npm test
 npm run build
 ```
 
-Import this repository to Vercel as a Vite project. The output directory is `dist`; there are no environment variables, secrets, or hosted workers. The private Git demo stays on your computer and is not exposed by the deployed site.
+Import the repository in Vercel as a **Next.js** project rooted at the repository root. No environment variables are required. After deployment, check the live view from the deployed URL; upstream access can differ from the development environment.
