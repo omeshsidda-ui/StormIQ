@@ -1,0 +1,5 @@
+node_modules/
+dist/
+.vercel/
+.vayualert-demo/
+.DS_Store
