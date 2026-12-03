@@ -1,13 +1,20 @@
 # VayuAlert
 
-A Telugu and English coastal bulletin for Visakhapatnam. It is a **college prototype**, not an official alert service and not a replacement for official warnings.
+VayuAlert is a college prototype for reading Indian coastal bulletins and practising a cyclone drill. For official warnings and instructions, consult [NDMA SACHET](https://sachet.ndma.gov.in/).
 
-- The live view checks the NDMA SACHET feed. It separates current matching notices, a successful check with no match, a prior result, and an unavailable feed. Neither an empty list nor a failed check means the area is safe.
-- The cyclone drill is a separate, clearly labeled exercise. Its line on the illustrated map is fictional and is never shown as a live track. Read-aloud is optional and needs a supported device voice.
-- Language preference is stored on the device. This fixed-city pilot does not request or send your location.
-- No database, accounts, paid API keys, or background notifications. The prototype does not interpret an official notice as emergency advice or attempt to translate its instructions.
+## Choose your area and language
 
-Official source: [NDMA SACHET](https://sachet.ndma.gov.in/CapFeed).
+Choose the district or coastal administrative area containing your location. The catalog includes 84 choices, with separate entries for Mahe and Yanam. The picker covers the coasts of Andhra Pradesh, Goa, Gujarat, Karnataka, Kerala, Maharashtra, Odisha, Tamil Nadu and West Bengal, plus the coastal areas of Puducherry, Dadra and Nagar Haveli and Daman and Diu, the Andaman and Nicobar Islands, and Lakshadweep. The bulletin filters by the selected area. An individual notice may apply to only part of it. [Government of India coastal coverage](https://www.pib.gov.in/PressReleasePage.aspx?PRID=2256357)
+
+The interface supports Bengali, English, Gujarati, Hindi, Kannada, Konkani, Malayalam, Marathi, Odia, Tamil and Telugu. You can choose your preferred language independently of the district. Some communities speak other languages. When the issuer publishes a matching version in your chosen language, the app displays it. Otherwise it shows an available original.
+
+Your device remembers your selections. The app sends the selected district to its bulletin endpoint. It does not request GPS coordinates, require an account or send background notifications.
+
+## Read the bulletin
+
+The live view checks official SACHET publications relevant to the selected area. The published feeds contain a limited set of recent entries. Some issuers describe an affected mandal, village or polygon without naming its district, so a district search can miss relevant notices. A successful check with no matching notice means only that the app found no match in the feed it checked. Check the timestamp, affected areas and original notice. A previous result or a failed check cannot establish current conditions.
+
+The cyclone drill uses a fictional track. It works when the feed is unavailable. Read-aloud depends on a supported voice for the selected language on the device.
 
 ## Run locally
 
@@ -18,13 +25,12 @@ npm ci
 npm run dev
 ```
 
-Open the address printed by Next.js. If the official feed cannot be reached, the live view shows that limitation. The exercise still works.
-
-## Check and deploy
+Open the address printed by Next.js. To check the application, run:
 
 ```sh
 npm test
+npm run typecheck
 npm run build
 ```
 
-Import the repository in Vercel as a **Next.js** project rooted at the repository root. No environment variables are required. After deployment, check the live view from the deployed URL; upstream access can differ from the development environment.
+For Vercel, import the repository as a Next.js project with the repository root as the project directory. No environment variables are required. Check upstream availability from the deployed URL because network access to SACHET can vary.

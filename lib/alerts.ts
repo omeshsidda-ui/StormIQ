@@ -1,19 +1,40 @@
 import { XMLParser, XMLValidator } from "fast-xml-parser";
+import { DEFAULT_DISTRICT_ID, getCoastalDistrict, matchesCoastalDistrict } from "./coast.ts";
 
 export const SACHET_PORTAL = "https://sachet.ndma.gov.in/CapFeed";
-export const SACHET_ANDHRA_FEED = "https://sachet.ndma.gov.in/cap_public_website/rss/rss_andhra.xml";
+const RSS_ROOT = "https://sachet.ndma.gov.in/cap_public_website/rss/rss_";
+const FEED_TITLES = new Map([
+  ["andaman", "Andaman and Nicobar Islands"],
+  ["andhra", "Andhra Pradesh"],
+  ["dadra", "Dadra and Nagar Haveli and Daman and Diu"],
+  ["goa", "Goa"],
+  ["gujarat", "Gujarat"],
+  ["karnataka", "Karnataka"],
+  ["kerala", "Kerala"],
+  ["lakshadweep", "Lakshadweep"],
+  ["maharashtra", "Maharashtra"],
+  ["odisha", "Odisha"],
+  ["puducherry", "Puducherry"],
+  ["tamil", "Tamil Nadu"],
+  ["west", "West Bengal"],
+]);
+export const SACHET_ANDHRA_FEED = RSS_ROOT + "andhra.xml";
 const CAP_DETAIL = "https://sachet.ndma.gov.in/cap_public_website/FetchXMLFile";
 const parser = new XMLParser({ removeNSPrefix: true, parseTagValue: false, ignoreAttributes: true });
 
-export interface Alert {
-  id: string;
+interface NoticeText {
   title: string;
-  issuer: string;
-  issuedAt: string;
   expiresAt: string;
   areas: string[];
-  url: string;
   language?: string;
+}
+
+export interface Alert extends NoticeText {
+  id: string;
+  issuer: string;
+  issuedAt: string;
+  url: string;
+  translations?: (NoticeText & { language: string })[];
 }
 
 type Dict = Record<string, unknown>;
@@ -37,17 +58,30 @@ export function isOfficialCapUrl(url: string) {
     && /^\d{1,30}$/.test(url.slice(CAP_DETAIL.length + "?identifier=".length));
 }
 
+export function sachetFeedUrl(slug: string): string {
+  if (!FEED_TITLES.has(slug)) throw new Error("Unknown official feed");
+  return RSS_ROOT + slug + ".xml";
+}
+
 /** SACHET returns either RSS or its server-rendered RSS list at this URL. */
-export function parseIndex(body: string): string[] {
+export function parseIndex(body: string, feedSlug = "andhra"): string[] {
+  const feedUrl = sachetFeedUrl(feedSlug);
+  const feedName = FEED_TITLES.get(feedSlug)!;
+  const isFeedTitle = (name: string) => name.toLowerCase() === feedName.toLowerCase() ||
+    name.toLowerCase() === (feedName + ": CAP Disaster Alert Feeds").toLowerCase();
   const input = body.trim();
   let links: string[];
   if (/^<html(?:\s|>)/i.test(input)) {
-    // Match the observed transformed feed, not generic portal, edge, or challenge HTML.
-    if (!/<a\s+href="https:\/\/sachet\.ndma\.gov\.in\/cap_public_website\/rss\/rss_andhra\.xml"\s*>\s*Andhra Pradesh:\s*CAP Disaster Alert Feeds\s*<\/a>/i.test(input)
-      || !/<dl(?:\s|>)[\s\S]*<\/dl>/i.test(input) || !/<\/html>$/i.test(input)) {
+    const anchors = [...input.matchAll(/<a\s+href="([^"]+)"\s*>\s*([^<]+?)\s*<\/a>/gi)];
+    const entriesView = input.match(/<dl\b[^>]*>([\s\S]*?)<\/dl>/i)?.[1];
+    if (!anchors.some(([, url, title]) => url === feedUrl && isFeedTitle(clean(title)))
+      || entriesView === undefined || !/<\/html>$/i.test(input)) {
       throw new Error("Unknown official feed view");
     }
-    const entries = [...input.matchAll(/<dd\b[^>]*>([\s\S]*?)<\/dd>/gi)];
+    const entries = [...entriesView.matchAll(/<dd\b[^>]*>([\s\S]*?)<\/dd>/gi)];
+    if ((entriesView.match(/<dd\b/gi)?.length ?? 0) !== entries.length) {
+      throw new Error("Invalid official feed view");
+    }
     links = entries.map((entry) => {
       const result = entry[1].match(/<a\s+href="([^"]+)"\s*>/i);
       if (!result) throw new Error("Missing official source link");
@@ -58,7 +92,7 @@ export function parseIndex(body: string): string[] {
   } else {
     const rss = object(decodeXml(input).rss);
     const channel = object(rss?.channel);
-    if (!channel || !/\bAndhra\s+Pradesh\b/i.test(field(channel.title))) {
+    if (!channel || !isFeedTitle(clean(field(channel.title)))) {
       throw new Error("Unexpected official RSS channel");
     }
     links = list(channel.item).map((item) => field(object(item)?.link));
@@ -79,7 +113,10 @@ function date(value: unknown): string | null {
 }
 
 interface MessageKey { id: string; issuer: string; issuedAt: string }
-interface Info { title: string; language?: string; effective: string; expiresAt: string; areas: string[] }
+interface Area { description: string; districtCodes: string[] }
+interface Info {
+  title: string; language?: string; effective: string | null; expiresAt: string | null; areas: Area[];
+}
 export interface CapAlert extends MessageKey {
   type: "Alert" | "Update" | "Cancel";
   references: MessageKey[];
@@ -87,27 +124,29 @@ export interface CapAlert extends MessageKey {
   url: string;
 }
 
-function isVizag(description: string): boolean {
-  const names = description.normalize("NFKC").toLowerCase().replace(/\s+districts?\s+of\s+andhra\s+pradesh\.?\s*$/u, "");
-  return names.split(/\s*(?:[,;]|\band\b|&)\s*/u).some((value) => {
-    const name = value.trim().replace(/\s+district\.?$/u, "");
-    return name === "visakhapatnam" || name === "విశాఖపట్నం" || name === "విశాఖపట్నం జిల్లా";
+function readArea(value: unknown): Area {
+  const area = object(value);
+  const districtCodes = list(area?.geocode).flatMap((entry) => {
+    const code = object(entry);
+    const id = field(code?.value);
+    return field(code?.valueName).toLowerCase() === "lgd district code" && /^\d{1,6}$/.test(id) ? [id] : [];
   });
+  return { description: clean(field(area?.areaDesc)), districtCodes };
 }
 
 function readInfo(value: unknown, issuedAt: string): Info | null {
   const item = object(value);
   if (!item) return null;
-  const areas = list(item.area).map((area) => clean(field(object(area)?.areaDesc)))
-    .filter((description) => description.length > 0);
-  if (!areas.some(isVizag)) return null;
+  const areas = list(item.area).map(readArea);
   const expiresAt = date(item.expires);
   const effective = field(item.effective) ? date(item.effective) : issuedAt;
   const title = clean(field(item.headline) || field(item.event));
-  if (!expiresAt || !effective || expiresAt <= effective || expiresAt <= issuedAt || !title || title.length > 1200
-    || areas.some((area) => area.length > 700)) throw new Error("Incomplete Vizag CAP alert");
-  const language = field(item.language);
-  return { title, effective, expiresAt, areas, ...(/^[a-z]{2,3}(?:-[A-Za-z0-9]{2,8}){0,4}$/.test(language) ? { language } : {}) };
+  // SACHET also publishes Telugu and Odia info blocks under these legacy tags.
+  const tag = field(item.language);
+  const language = tag === "TL" && /[\u0c00-\u0c7f]/u.test(title) ? "te"
+    : tag === "OD" && /[\u0b00-\u0b7f]/u.test(title) ? "or"
+    : tag;
+  return { title, effective, expiresAt, areas, ...(/^[a-z]{2,3}(?:-[a-z0-9]{2,8}){0,4}$/i.test(language) ? { language } : {}) };
 }
 
 export function parseCap(xml: string, url: string): CapAlert | null {
@@ -146,7 +185,9 @@ export function parseCap(xml: string, url: string): CapAlert | null {
 
 const key = ({ id, issuer, issuedAt }: MessageKey) => JSON.stringify([issuer, id, issuedAt]);
 
-export function resolveAlerts(messages: CapAlert[], now: Date): Alert[] {
+export function resolveAlerts(messages: CapAlert[], now: Date, districtId = DEFAULT_DISTRICT_ID): Alert[] {
+  const district = getCoastalDistrict(districtId);
+  if (!district) throw new Error("Unknown coastal district");
   const current = now.toISOString();
   const known = messages.filter((message) => message.issuedAt <= current);
   const superseded = new Set(known.flatMap((message) => message.type === "Alert" ? [] : message.references
@@ -156,13 +197,24 @@ export function resolveAlerts(messages: CapAlert[], now: Date): Alert[] {
   for (const message of known.sort((a, b) => b.issuedAt.localeCompare(a.issuedAt))) {
     const messageKey = key(message);
     if (message.type === "Cancel" || superseded.has(messageKey) || seen.has(messageKey)) continue;
-    const matching = message.info.filter((info) => info.effective <= current && info.expiresAt > current);
-    const best = matching.find((info) => info.language?.toLowerCase().startsWith("en")) ?? matching[0];
+    const matching = message.info.flatMap((info): NoticeText[] => {
+      if (!info.areas.some(({ description, districtCodes }) =>
+        district.lgdCode && districtCodes.length
+          ? districtCodes.includes(district.lgdCode)
+          : matchesCoastalDistrict(description, district),
+      )) return [];
+      const { title, effective, expiresAt, language } = info;
+      const areas = info.areas.map(({ description }) => description).filter(Boolean);
+      if (!expiresAt || !effective || expiresAt <= effective || expiresAt <= message.issuedAt || !title || title.length > 1200
+        || !areas.length || areas.some((area) => area.length > 700)) throw new Error("Incomplete district CAP alert");
+      return effective <= current && expiresAt > current ? [{ title, expiresAt, areas, ...(language ? { language } : {}) }] : [];
+    });
+    const best = matching.find((info) => info.language?.toLowerCase().split("-")[0] === "en") ?? matching[0];
     if (!best) continue;
     seen.add(messageKey);
     const { id, issuer, issuedAt, url } = message;
-    const { title, expiresAt, areas, language } = best;
-    alerts.push({ id, issuer, issuedAt, url, title, expiresAt, areas, ...(language ? { language } : {}) });
+    const translations = matching.flatMap((info) => info !== best && info.language ? [{ ...info, language: info.language }] : []);
+    alerts.push({ id, issuer, issuedAt, url, ...best, ...(translations.length ? { translations } : {}) });
   }
   return alerts;
 }

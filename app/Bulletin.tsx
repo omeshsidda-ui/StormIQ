@@ -1,47 +1,63 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { DEFAULT_DISTRICT_ID, getCoastalDistrict, getCoastalRegion, type CoastalDistrict } from '../lib/coast';
 import CoastMap from './CoastMap';
-import { copy, type Lang } from './copy';
+import { copy, isLang, locales, type Lang } from './copy';
+import LocationPicker, { placeName } from './LocationPicker';
 
-const SACHET = 'https://sachet.ndma.gov.in/';
+const SACHET = 'https://sachet.ndma.gov.in/CapFeed';
 const LANG_KEY = 'vayualert-language-v1';
+const DISTRICT_KEY = 'vayualert-district-v1';
 const POLL_MS = 180_000;
 const MAX_FRESH_MS = 6 * 60_000;
+const defaultDistrict = getCoastalDistrict(DEFAULT_DISTRICT_ID)!;
+const allLanguages = Object.keys(locales).filter(isLang);
 
-type Warning = {
-  id: string; title: string; issuer: string; issuedAt: string; expiresAt: string;
-  areas: string[]; url: string; language?: string;
-};
+type WarningText = { title: string; expiresAt: string; areas: string[]; language?: string };
+type Warning = WarningText & { id: string; issuer: string; issuedAt: string; url: string; translations?: WarningText[] };
 type Snapshot = { checkedAt: string; alerts: Warning[] };
-type Feed = { state: 'ok' | 'unavailable'; snapshot: Snapshot | null };
+type Feed = { district: string; snapshot: Snapshot | null; failed: boolean; busy: boolean };
 type FeedMode = 'checking' | 'active' | 'empty' | 'stale' | 'unavailable';
+
+function initialFeed(district: string): Feed {
+  return { district, snapshot: null, failed: false, busy: true };
+}
 
 function validDate(value: unknown): value is string {
   return typeof value === 'string' && Number.isFinite(Date.parse(value));
 }
 
-function validWarning(value: unknown): value is Warning {
+function validWarningText(value: unknown): value is WarningText {
   if (!value || typeof value !== 'object') return false;
-  const a = value as Partial<Warning>;
-  return typeof a.id === 'string' && typeof a.title === 'string' && typeof a.issuer === 'string' &&
-    validDate(a.issuedAt) && validDate(a.expiresAt) && Array.isArray(a.areas) &&
-    a.areas.every(area => typeof area === 'string') && typeof a.url === 'string' &&
+  const a = value as Partial<WarningText>;
+  return typeof a.title === 'string' && validDate(a.expiresAt) && Array.isArray(a.areas) &&
+    a.areas.every(area => typeof area === 'string') &&
     (a.language === undefined || typeof a.language === 'string');
 }
 
-function decodeFeed(value: unknown): Feed {
-  if (!value || typeof value !== 'object') return { state: 'unavailable', snapshot: null };
-  const v = value as { state?: string; checkedAt?: unknown; alerts?: unknown };
-  const complete = v.state === 'ok' && validDate(v.checkedAt) && Array.isArray(v.alerts) && v.alerts.every(validWarning);
-  return {
-    state: complete ? 'ok' : 'unavailable',
-    snapshot: complete ? { checkedAt: v.checkedAt as string, alerts: v.alerts as Warning[] } : null,
-  };
+function validWarning(value: unknown): value is Warning {
+  if (!validWarningText(value)) return false;
+  const a = value as Partial<Warning>;
+  return typeof a.id === 'string' && typeof a.issuer === 'string' && validDate(a.issuedAt) && typeof a.url === 'string' &&
+    (a.translations === undefined || (Array.isArray(a.translations) && a.translations.every(validWarningText)));
+}
+
+function primaryLanguage(language?: string) {
+  return language?.toLowerCase().split(/[-_]/)[0];
+}
+
+function decodeFeed(value: unknown, district: string): Snapshot | null {
+  if (!value || typeof value !== 'object') return null;
+  const v = value as { district?: string; state?: string; checkedAt?: unknown; alerts?: unknown };
+  if (v.district !== district || v.state !== 'ok' || !validDate(v.checkedAt) || !Array.isArray(v.alerts) || !v.alerts.every(validWarning)) {
+    return null;
+  }
+  return { checkedAt: v.checkedAt, alerts: v.alerts };
 }
 
 function timestamp(iso: string, lang: Lang) {
-  return new Intl.DateTimeFormat(lang === 'te' ? 'te-IN' : 'en-IN', {
+  return new Intl.DateTimeFormat([locales[lang].locale, 'en-IN'], {
     day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Kolkata',
   }).format(new Date(iso)) + ' IST';
 }
@@ -72,10 +88,10 @@ function Notice({ alert, lang }: { alert: Warning; lang: Lang }) {
   const t = copy[lang];
   return <article className="notice">
     <p className="notice-original">{t.original}</p>
-    <h3 lang={alert.language?.toLowerCase().split(/[-_]/)[0]}>{alert.title}</h3>
+    <h3 lang={primaryLanguage(alert.language)}>{alert.title}</h3>
     <dl>
       <div><dt>{t.issuer}</dt><dd>{alert.issuer}</dd></div>
-      <div><dt>{t.area}</dt><dd>{alert.areas.join(' · ')}</dd></div>
+      <div><dt>{t.area}</dt><dd lang={primaryLanguage(alert.language)}>{alert.areas.join(' · ')}</dd></div>
       <div><dt>{t.issue}</dt><dd><time dateTime={alert.issuedAt}>{timestamp(alert.issuedAt, lang)}</time></dd></div>
       <div><dt>{t.expires}</dt><dd><time dateTime={alert.expiresAt}>{timestamp(alert.expiresAt, lang)}</time></dd></div>
     </dl>
@@ -85,59 +101,73 @@ function Notice({ alert, lang }: { alert: Warning; lang: Lang }) {
 
 export default function Bulletin() {
   const [lang, setLang] = useState<Lang>('en');
+  const [district, setDistrict] = useState<CoastalDistrict>(defaultDistrict);
+  const [ready, setReady] = useState(false);
   const [drill, setDrill] = useState(false);
-  const [snapshot, setSnapshot] = useState<Snapshot | null>(null);
-  const [failed, setFailed] = useState(false);
-  const [busy, setBusy] = useState(true);
+  const [feed, setFeed] = useState<Feed>(() => initialFeed(defaultDistrict.id));
   const [clock, setClock] = useState(0);
   const [speech, setSpeech] = useState<'quiet' | 'reading' | 'unavailable'>('quiet');
   const controller = useRef<AbortController | null>(null);
   const utteranceRef = useRef<SpeechSynthesisUtterance | null>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const t = copy[lang];
+  const isVisakhapatnam = district.id === DEFAULT_DISTRICT_ID;
+  const districtName = placeName(district, lang);
+  const regionName = placeName(getCoastalRegion(district.regionId)!, lang);
+  const languages = [...new Set([...district.languages.filter(isLang), ...allLanguages])];
 
   useEffect(() => {
     try {
-      const value = localStorage.getItem(LANG_KEY);
-      if (value === 'te' || value === 'en') setLang(value);
-    } catch { /* The language buttons remain available. */ }
+      const savedLanguage = localStorage.getItem(LANG_KEY);
+      if (isLang(savedLanguage)) setLang(savedLanguage);
+      const savedDistrict = getCoastalDistrict(localStorage.getItem(DISTRICT_KEY) ?? '');
+      if (savedDistrict) {
+        setDistrict(savedDistrict);
+        setFeed(initialFeed(savedDistrict.id));
+      }
+    } catch { /* Preferences are optional when storage is unavailable. */ }
+    setReady(true);
   }, []);
 
   useEffect(() => { document.documentElement.lang = lang; }, [lang]);
 
+  const cancelRefresh = useCallback(() => {
+    const pending = controller.current;
+    controller.current = null;
+    pending?.abort();
+  }, []);
+
   const refresh = useCallback(async () => {
-    controller.current?.abort();
+    cancelRefresh();
     const c = new AbortController();
     controller.current = c;
-    setBusy(true);
-    const timeout = window.setTimeout(() => c.abort('timeout'), 12_000);
+    const districtId = district.id;
+    setFeed(prior => prior.district === districtId ? { ...prior, busy: true } : initialFeed(districtId));
+    const timeout = window.setTimeout(() => c.abort(), 20_000);
+    let result: Snapshot | null = null;
     try {
-      const response = await fetch('/api/alerts', { signal: c.signal, cache: 'no-store' });
-      const result = decodeFeed(await response.json());
-      if (controller.current !== c) return;
-      if (response.ok && result.snapshot) {
-        const current = result.snapshot;
-        setSnapshot(prior => !prior || Date.parse(current.checkedAt) >= Date.parse(prior.checkedAt) ? current : prior);
-      }
-      setFailed(!response.ok || result.state !== 'ok');
-      setClock(Date.now());
+      const response = await fetch(`/api/alerts?${new URLSearchParams({ district: districtId })}`, { signal: c.signal, cache: 'no-store' });
+      if (response.ok) result = decodeFeed(await response.json(), districtId);
     } catch {
-      if (controller.current === c) {
-        setFailed(true);
-        setClock(Date.now());
-      }
+      // Preserve the selected district's last successful check on network or response failure.
     } finally {
       window.clearTimeout(timeout);
-      if (controller.current === c) setBusy(false);
+      if (controller.current === c) {
+        controller.current = null;
+        const current = c.signal.aborted ? null : result;
+        setFeed(prior => {
+          if (prior.district !== districtId) return prior;
+          const newer = current && (!prior.snapshot || Date.parse(current.checkedAt) >= Date.parse(prior.snapshot.checkedAt));
+          return { ...prior, snapshot: newer ? current : prior.snapshot, failed: !current, busy: false };
+        });
+        setClock(Date.now());
+      }
     }
-  }, []);
+  }, [cancelRefresh, district.id]);
 
   useEffect(() => {
     const validity = window.setInterval(() => setClock(Date.now()), 15_000);
     return () => {
-      const pending = controller.current;
-      controller.current = null;
-      pending?.abort();
       window.clearInterval(validity);
       if ('speechSynthesis' in window && utteranceRef.current) {
         utteranceRef.current = null;
@@ -147,18 +177,16 @@ export default function Bulletin() {
   }, []);
 
   useEffect(() => {
-    if (drill) return;
+    if (!ready || drill) return;
     void refresh();
     const timer = window.setInterval(() => {
       if (document.visibilityState === 'visible') void refresh();
     }, POLL_MS);
     return () => {
       window.clearInterval(timer);
-      const pending = controller.current;
-      controller.current = null;
-      pending?.abort();
+      cancelRefresh();
     };
-  }, [refresh, drill]);
+  }, [cancelRefresh, refresh, drill, ready]);
 
   const cancelSpeech = useCallback(() => {
     utteranceRef.current = null;
@@ -173,7 +201,17 @@ export default function Bulletin() {
     try { localStorage.setItem(LANG_KEY, next); } catch { /* Optional preference only. */ }
   }
 
+  function selectDistrict(next: CoastalDistrict) {
+    if (district.id === next.id) return;
+    cancelRefresh();
+    cancelSpeech();
+    setFeed(initialFeed(next.id));
+    setDistrict(next);
+    try { localStorage.setItem(DISTRICT_KEY, next.id); } catch { /* Optional preference only. */ }
+  }
+
   function changeMode(next: boolean) {
+    cancelRefresh();
     cancelSpeech();
     setDrill(next);
     requestAnimationFrame(() => {
@@ -188,7 +226,7 @@ export default function Bulletin() {
     if (!('speechSynthesis' in window) || !('SpeechSynthesisUtterance' in window)) {
       setSpeech('unavailable'); return;
     }
-    const locale = lang === 'te' ? 'te-IN' : 'en-IN';
+    const locale = locales[lang].locale;
     const voices = window.speechSynthesis.getVoices();
     const voice = voices.find(v => v.lang.toLowerCase() === locale.toLowerCase()) ??
       voices.find(v => v.lang.toLowerCase().split(/[-_]/)[0] === lang);
@@ -207,28 +245,41 @@ export default function Bulletin() {
     } catch { setSpeech('unavailable'); }
   }
 
+  const { snapshot, busy, failed } = feed.district === district.id ? feed : initialFeed(district.id);
   const now = clock || (snapshot ? Date.parse(snapshot.checkedAt) : 0);
-  const alerts = snapshot?.alerts.filter(a => Date.parse(a.expiresAt) > now && Date.parse(a.issuedAt) <= now) ?? [];
+  const alerts = snapshot?.alerts.flatMap(alert => {
+    if (Date.parse(alert.issuedAt) > now) return [];
+    const activeTexts = [alert, ...(alert.translations ?? [])].filter(text => Date.parse(text.expiresAt) > now);
+    const text = activeTexts.find(candidate => primaryLanguage(candidate.language) === lang) ?? activeTexts[0];
+    return text ? [{ ...alert, ...text }] : [];
+  }) ?? [];
   const age = snapshot ? now - Date.parse(snapshot.checkedAt) : 0;
   const isStale = !!snapshot && (failed || age > MAX_FRESH_MS || age < -120_000);
   const state: FeedMode = isStale ? 'stale' : snapshot ? (alerts.length ? 'active' : 'empty') : failed ? 'unavailable' : 'checking';
-  const expiredSinceCheck = state === 'empty' && !!snapshot?.alerts.some(a => Date.parse(a.expiresAt) <= now);
-  const liveHeading = state === 'active' ? t.active : state === 'empty' ? t.empty : state === 'stale' ? t.stale : state === 'unavailable' ? t.unavailable : t.firstCheck;
+  const expiredSinceCheck = state === 'empty' && !!snapshot?.alerts.some(a =>
+    Date.parse(a.issuedAt) <= now && [a, ...(a.translations ?? [])].every(text => Date.parse(text.expiresAt) <= now));
+  const liveHeading = state === 'active' ? t.activeFor(districtName) : state === 'empty' ? t.empty : state === 'stale' ? t.stale : state === 'unavailable' ? t.unavailable : t.firstCheck;
 
   return <div className="bulletin-shell" data-mode={drill ? 'drill' : 'live'}>
     <header className="masthead">
       <div className="wordmark"><Fossil name="wave" /><span>VayuAlert</span></div>
-      <nav className="language" aria-label={t.languages}>
-        <button type="button" lang="en" aria-pressed={lang === 'en'} onClick={() => selectLanguage('en')}>English</button>
-        <button type="button" lang="te" aria-pressed={lang === 'te'} onClick={() => selectLanguage('te')}>తెలుగు</button>
-      </nav>
+      <label className="language">
+        <span className="sr-only">{t.languages}</span>
+        <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.5"><circle cx="12" cy="12" r="8.5" /><ellipse cx="12" cy="12" rx="4" ry="8.5" /><path d="M4 12h16" /></svg>
+        <select lang={lang} value={lang} onChange={event => { if (isLang(event.target.value)) selectLanguage(event.target.value); }}>
+          {languages.map(language => <option key={language} value={language} lang={language}>{locales[language].name}</option>)}
+        </select>
+      </label>
     </header>
 
     <main aria-labelledby="page-title" className="bulletin-main">
-      {drill && <p className="exercise-stamp"><Fossil name="alert" /><strong>{t.exercise}</strong>{lang === 'te' && <span lang="en">EXERCISE</span>}</p>}
+      {drill && <p className="exercise-stamp"><Fossil name="alert" /><strong>{t.exercise}</strong>{lang !== 'en' && <span lang="en">EXERCISE</span>}</p>}
       <div className="bulletin-title">
-        <h1 id="page-title" ref={heading} tabIndex={-1}>{drill ? t.drillTitle : t.city}</h1>
-        {!drill && <p>{t.region}</p>}
+        <h1 id="page-title" ref={heading} tabIndex={-1}>{drill ? t.drillTitle : districtName}</h1>
+        <div className="location-line" role="group" aria-label={t.location}>
+          <p>{drill ? `${districtName} · ${regionName}` : `${regionName} · ${t.district}`}</p>
+          <LocationPicker district={district} lang={lang} onSelect={selectDistrict} />
+        </div>
       </div>
 
       <div className="bulletin-grid">
@@ -251,12 +302,12 @@ export default function Bulletin() {
             <button className="text-action" type="button" onClick={() => void refresh()} disabled={busy}>{busy ? t.checking : t.refresh}</button>
           </div>}
           {!drill && state === 'active' && <span className="sr-only" role="status">{t.shown}: {alerts.length}</span>}
-          {!drill && alerts.length > 0 && <div className="notices">{alerts.map(alert => <Notice key={alert.id} alert={alert} lang={lang} />)}</div>}
+          {!drill && alerts.length > 0 && <div className="notices">{alerts.map(alert => <Notice key={`${alert.issuer}:${alert.id}:${alert.issuedAt}`} alert={alert} lang={lang} />)}</div>}
           {!drill && state === 'stale' && !alerts.length && <p className="stale-empty">{t.staleEmpty}</p>}
         </section>
 
-        <section className="map-column" aria-label={drill ? t.drillTitle : t.region}>
-          <CoastMap lang={lang} drill={drill} />
+        <section className="map-column" aria-label={drill ? t.drillTitle : isVisakhapatnam ? t.mapTitle : t.mapGenericTitle}>
+          <CoastMap lang={lang} drill={drill} visakhapatnam={isVisakhapatnam} />
           {drill ? <div className="drill-actions">
             <button className="hero-action rust" type="button" onClick={readDrill}><Fossil name="speaker" />{speech === 'reading' ? t.stop : t.listen}</button>
             {speech !== 'quiet' && <p className="speech-note" role="status">{speech === 'reading' ? t.reading : t.noVoice}</p>}

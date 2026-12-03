@@ -1,8 +1,10 @@
 import {
-  SACHET_ANDHRA_FEED, parseIndex, parseCap, resolveAlerts, type Alert,
+  sachetFeedUrl, parseIndex, parseCap, resolveAlerts, type Alert, type CapAlert,
 } from "./alerts.ts";
+import { DEFAULT_DISTRICT_ID, getCoastalDistrict, getCoastalRegion } from "./coast.ts";
 
 export interface Bulletin {
+  district: string;
   state: "ok" | "unavailable";
   /** Present only after the complete published feed was checked. */
   checkedAt: string | null;
@@ -12,10 +14,10 @@ export interface Bulletin {
 type Fetcher = typeof fetch;
 type BodyCache = Map<string, { body: string; etag: string }>;
 const caches = new WeakMap<Fetcher, BodyCache>();
+const inFlight = new WeakMap<Fetcher, Map<string, Promise<CapAlert[]>>>();
 const MAX_BYTES = 512 * 1024;
 const MAX_ENTRIES = 35;
 const MAX_CACHE_ENTRIES = 64;
-const unavailable: Readonly<Bulletin> = { state: "unavailable", checkedAt: null, alerts: [] };
 
 async function boundedText(response: Response) {
   if (!response.body || Number(response.headers.get("content-length")) > MAX_BYTES) throw new Error("Invalid official response size");
@@ -63,19 +65,15 @@ async function readOfficial(
   return body;
 }
 
-/**
- * Fetch only the official Andhra Pradesh index and its fully qualified CAP entries.
- * A partial read is an unavailable bulletin, not a claim of no warnings.
- */
-export async function fetchBulletin(fetcher: Fetcher = fetch, now: Date = new Date()): Promise<Bulletin> {
+async function fetchRegionalMessages(feedSlug: string, fetcher: Fetcher): Promise<CapAlert[]> {
   const timeout = AbortSignal.timeout(12_000);
   const controller = new AbortController();
   const signal = AbortSignal.any([timeout, controller.signal]);
   let cache = caches.get(fetcher);
   if (!cache) { cache = new Map(); caches.set(fetcher, cache); }
   try {
-    const index = await readOfficial(SACHET_ANDHRA_FEED, fetcher, signal, cache, true);
-    const urls = parseIndex(index);
+    const index = await readOfficial(sachetFeedUrl(feedSlug), fetcher, signal, cache, true);
+    const urls = parseIndex(index, feedSlug);
     if (urls.length > MAX_ENTRIES) throw new Error("Official bulletin exceeds prototype capacity");
     const groups = await Promise.all(
       Array.from({ length: Math.min(urls.length, 5) }, (_, offset) => (async () => {
@@ -90,9 +88,38 @@ export async function fetchBulletin(fetcher: Fetcher = fetch, now: Date = new Da
         return group;
       })()),
     );
-    return { state: "ok", checkedAt: now.toISOString(), alerts: resolveAlerts(groups.flat(), now) };
-  } catch {
+    return groups.flat();
+  } catch (error) {
     controller.abort();
-    return { ...unavailable, alerts: [] };
+    throw error;
+  }
+}
+
+/** Read the complete published regional index before resolving a district's bulletin. */
+export async function fetchBulletin(
+  fetcher: Fetcher = fetch, now: Date = new Date(), districtId = DEFAULT_DISTRICT_ID,
+): Promise<Bulletin> {
+  const district = getCoastalDistrict(districtId);
+  const unavailable: Bulletin = { district: districtId, state: "unavailable", checkedAt: null, alerts: [] };
+  const region = district && getCoastalRegion(district.regionId);
+  if (!region) return unavailable;
+
+  let pending = inFlight.get(fetcher);
+  if (!pending) {
+    pending = new Map();
+    inFlight.set(fetcher, pending);
+  }
+  const { feedSlug } = region;
+  let request = pending.get(feedSlug);
+  if (!request) {
+    const requests = pending;
+    request = fetchRegionalMessages(feedSlug, fetcher).finally(() => requests.delete(feedSlug));
+    requests.set(feedSlug, request);
+  }
+  try {
+    const messages = await request;
+    return { district: districtId, state: "ok", checkedAt: now.toISOString(), alerts: resolveAlerts(messages, now, districtId) };
+  } catch {
+    return unavailable;
   }
 }

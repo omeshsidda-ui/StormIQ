@@ -1,29 +1,5 @@
 import { useId } from "react";
-
-type Language = "en" | "te";
-
-const labels = {
-  en: {
-    title: "Illustrated coast of Visakhapatnam",
-    description: "An illustrative, non-navigational view of Visakhapatnam Harbour and the Bay of Bengal.",
-    drillDescription: "The orange dotted route is fictional, for an exercise only. It is not a forecast.",
-    harbor: "Visakhapatnam Harbour",
-    bay: "BAY OF BENGAL",
-    drill: "EXERCISE ONLY",
-    caption: "Illustrated coastline · not for navigation",
-    track: "Fictional track · not a forecast",
-  },
-  te: {
-    title: "విశాఖపట్నం తీరరేఖ చిత్రం",
-    description: "విశాఖపట్నం నౌకాశ్రయం, బంగాళాఖాతాన్ని చూపించే చిత్రం. ఇది నావిగేషన్ కోసం కాదు.",
-    drillDescription: "నారింజ రంగు చుక్కల మార్గం ఊహాత్మకమైనది. ఇది కేవలం అభ్యాసం కోసం, వాతావరణ అంచనా కాదు.",
-    harbor: "విశాఖపట్నం నౌకాశ్రయం",
-    bay: "బంగాళాఖాతం",
-    drill: "అభ్యాసం మాత్రమే",
-    caption: "తీరరేఖ చిత్రం · నావిగేషన్ కోసం కాదు",
-    track: "ఊహాత్మక మార్గం · వాతావరణ అంచనా కాదు",
-  },
-};
+import { copy, type Lang } from "./copy";
 
 const shoreline = [
   "M 492 -12",
@@ -37,7 +13,7 @@ const shoreline = [
   "L 30 420",
 ].join(" ");
 
-const land = shoreline + " H -15 V -12 Z";
+const genericShoreline = "M 485 -12 C 466 53 406 55 389 112 C 366 160 323 161 299 209 C 269 259 231 255 198 279 C 150 317 169 325 116 355 C 90 374 62 381 37 420";
 const heights = [
   { x: 107, y: 250, sx: 1.65, sy: 1.02, rings: 14 },
   { x: 154, y: 151, sx: 1.25, sy: 1.05, rings: 13 },
@@ -77,24 +53,26 @@ const teal = "#24616f";
 const rust = "#a84115";
 const paper = "#f5f0e4";
 
-export default function CoastMap({ lang, drill }: { lang: Language; drill: boolean }) {
-  const l = labels[lang];
+export default function CoastMap({ lang, drill, visakhapatnam }: { lang: Lang; drill: boolean; visakhapatnam: boolean }) {
+  const t = copy[lang];
   const uid = useId().replaceAll(":", "");
   const id = (name: string) => `${uid}-${name}`;
   const url = (name: string) => `url(#${id(name)})`;
-  const face = lang === "te" ? 'system-ui, "Noto Sans Telugu", sans-serif' : 'Georgia, "Times New Roman", serif';
+  const coast = visakhapatnam ? shoreline : genericShoreline;
+  const land = coast + " H -15 V -12 Z";
 
   return (
-    <figure style={{ margin: 0, minWidth: 0 }} lang={lang}>
+    <figure className="coast-figure" lang={lang}>
+      {drill && <span className="map-drill-badge" aria-hidden="true">{t.mapExercise}</span>}
       <svg
         role="img"
-        aria-labelledby={`${id("title")} ${id("description")}`}
+        aria-labelledby={id("title")}
+        aria-describedby={id("description")}
         viewBox="0 0 640 402"
         xmlns="http://www.w3.org/2000/svg"
-        style={{ display: "block", width: "100%", height: "auto", overflow: "hidden", borderRadius: "3px", background: paper }}
       >
-        <title id={id("title")}>{l.title}</title>
-        <desc id={id("description")}>{l.description}{drill ? ` ${l.drillDescription}` : ""}</desc>
+        <title id={id("title")}>{visakhapatnam ? t.mapTitle : t.mapGenericTitle}</title>
+        <desc id={id("description")}>{visakhapatnam ? t.mapDescription : t.mapGenericDescription}{drill ? ` ${t.mapDrillDescription}` : ""}</desc>
         <defs>
           <linearGradient id={id("sea")} x1="0" x2="1" y1="0" y2="1" gradientUnits="objectBoundingBox">
             <stop stopColor="#eef0df" />
@@ -136,7 +114,7 @@ export default function CoastMap({ lang, drill }: { lang: Language; drill: boole
             {Array.from({ length: 16 }, (_, i) => (
               <path
                 key={i}
-                d={shoreline}
+                d={coast}
                 transform={`translate(${8 + i * (7 + i * .1)},${3 + i * (1.3 + .12 * i)})`}
                 strokeWidth={i % 4 === 0 ? 1.18 : .74}
                 strokeOpacity={Math.max(.16, .6 - i * .025)}
@@ -160,45 +138,45 @@ export default function CoastMap({ lang, drill }: { lang: Language; drill: boole
               ))}
             </g>
           ))}
-          <g stroke={teal} fill="none" strokeWidth=".82" opacity=".72">
+          {visakhapatnam && <g stroke={teal} fill="none" strokeWidth=".82" opacity=".72">
             {harborDetails.map(d => <path key={d} d={d} />)}
-          </g>
-          <path d={shoreline} transform="translate(-8,-5)" stroke={teal} fill="none" strokeWidth=".75" strokeDasharray="1 3" />
+          </g>}
+          <path d={coast} transform="translate(-8,-5)" stroke={teal} fill="none" strokeWidth=".75" strokeDasharray="1 3" />
         </g>
-        <path d={shoreline} stroke={teal} fill="none" strokeWidth="2.5" />
-        <path d={shoreline} transform="translate(4,2)" stroke="#f8f2dc" fill="none" strokeWidth="1.2" opacity=".85" />
+        <path d={coast} stroke={teal} fill="none" strokeWidth="2.5" />
+        <path d={coast} transform="translate(4,2)" stroke="#f8f2dc" fill="none" strokeWidth="1.2" opacity=".85" />
 
         <g transform="translate(74 173)" fill={ink} stroke="#f1ecde" strokeWidth="1.15">
           <path d="M-7 25q6-17 5-27h4q-1 13 5 27z M-8 27h16v3H-8z M-5 -5h10v6H-5z M-7 -5l7-6 7 6z" />
           <path d="M-2 8h4M-3 16h6" fill="none" strokeLinecap="round" />
         </g>
 
-        <g transform="translate(219 239)">
-          <path d="M0 1c-4-8-14-14-14-23a14 14 0 0 1 28 0C14-13 5-7 0 1Z" fill={teal} stroke={paper} strokeWidth="2.6" />
-          <circle cy="-22" r="4.6" fill={paper} />
-          <path d="M 2 1 L 17 9 H 25" fill="none" stroke={teal} strokeWidth="1.55" />
-        </g>
-        <g fontFamily={face} fill={ink} style={{ paintOrder: "stroke" }}>
-          <text x="251" y="252" fontSize={lang === "te" ? 21 : 22} fontWeight="700" stroke="#eceddd" strokeWidth="5" strokeLinejoin="round">{l.harbor}</text>
-          <text x="442" y="376" fontSize={lang === "te" ? 24 : 20} fontStyle={lang === "te" ? "normal" : "italic"} letterSpacing={lang === "te" ? "0" : "2.3"} fill={teal} stroke="#d6e5d9" strokeWidth="2.8">{l.bay}</text>
-        </g>
+        {visakhapatnam && (
+          <>
+            <g transform="translate(219 239)">
+              <path d="M0 1c-4-8-14-14-14-23a14 14 0 0 1 28 0C14-13 5-7 0 1Z" fill={teal} stroke={paper} strokeWidth="2.6" />
+              <circle cy="-22" r="4.6" fill={paper} />
+              <path d="M 2 1 L 17 9 H 25" fill="none" stroke={teal} strokeWidth="1.55" />
+            </g>
+            <g className="coast-map-labels" fill={ink}>
+              <text x="251" y="252" fontSize={lang === "en" ? 22 : 21} fontWeight="700" stroke="#eceddd" strokeWidth="5" strokeLinejoin="round">{t.mapHarbor}</text>
+              <text x="613" y="376" textAnchor="end" fontSize="20" fontStyle={lang === "en" ? "italic" : "normal"} letterSpacing={lang === "en" ? "2.3" : "0"} fill={teal} stroke="#d6e5d9" strokeWidth="2.8">{t.mapBay}</text>
+            </g>
+          </>
+        )}
 
         {drill && (
           <g>
             <path d={drillRoute} fill="none" stroke={paper} strokeWidth="9" strokeLinecap="round" strokeDasharray="8 9" />
             <path d={drillRoute} fill="none" stroke={rust} strokeWidth="4.2" strokeLinecap="round" strokeDasharray="8 9" />
             {drillMarkers.map(([x, y]) => <circle key={x} cx={x} cy={y} r="7" fill={paper} stroke={rust} strokeWidth="3.6" />)}
-            <g transform="translate(462 19)">
-              <rect width="156" height="39" rx="3" fill="#fff1dc" stroke={rust} strokeWidth="1.4" />
-              <text x="78" y="25" textAnchor="middle" fill="#863510" fontFamily={face} fontSize={lang === "te" ? 17 : 15} fontWeight="700" letterSpacing={lang === "te" ? "0" : "1.05"}>{l.drill}</text>
-            </g>
           </g>
         )}
 
         <rect x="1" y="1" width="638" height="400" rx="3" fill="none" stroke="#316471" strokeOpacity=".58" />
       </svg>
-      <figcaption style={{ fontSize: ".82rem", color: "#30515a", marginTop: ".55rem", textAlign: "center", lineHeight: 1.55, fontStyle: lang === "te" ? "normal" : "italic" }}>
-        {l.caption}{drill ? ` · ${l.track}` : ""}
+      <figcaption>
+        {visakhapatnam ? t.mapCaption : t.mapGenericCaption}{drill ? ` · ${t.mapTrack}` : ""}
       </figcaption>
     </figure>
   );

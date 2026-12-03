@@ -1,19 +1,21 @@
-import { fetchBulletin, type Bulletin } from "../../../lib/sachet";
+import { DEFAULT_DISTRICT_ID, getCoastalDistrict } from "../../../lib/coast";
+import { fetchBulletin } from "../../../lib/sachet";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 export const maxDuration = 18;
 
-let pending: Promise<Bulletin> | undefined;
-
-export async function GET() {
-  // Dedupe concurrent checks on the same warm instance. Never cache an outage at the edge.
-  pending ??= fetchBulletin().finally(() => { pending = undefined; });
-  const result = await pending;
+export async function GET(request: Request) {
+  const requested = new URL(request.url).searchParams.getAll("district");
+  const district = requested[0] ?? DEFAULT_DISTRICT_ID;
+  if (requested.length > 1 || !getCoastalDistrict(district)) {
+    return Response.json({ state: "unavailable", checkedAt: null, alerts: [] }, {
+      status: 400,
+      headers: { "Cache-Control": "no-store" },
+    });
+  }
+  const result = await fetchBulletin(fetch, new Date(), district);
   return Response.json(result, {
-    headers: {
-      "Cache-Control": "no-store",
-      ...(result.state === "ok" ? { "Vercel-CDN-Cache-Control": "public, s-maxage=120" } : {}),
-    },
+    headers: { "Cache-Control": "no-store" },
   });
 }
