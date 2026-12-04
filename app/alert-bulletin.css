@@ -1,0 +1,31 @@
+.alert-page {
+  --ink: #f3f4ff;
+  --muted: #c2c8dc;
+  --rule: #4c566f;
+  --teal: #969fff;
+  --teal-dark: #aeb7ff;
+  min-height: 100dvh;
+  padding: 0 max(1.1rem, env(safe-area-inset-left)) var(--glass-nav-clearance, 6rem) max(1.1rem, env(safe-area-inset-right));
+  background: linear-gradient(155deg, #333e5d 0, #24283b 19rem, #161926 35rem);
+  color: var(--ink);
+  font-family: var(--localized-font, system-ui), sans-serif;
+}
+.alert-page .bulletin-main { max-width: 62rem; margin-inline: auto; padding-top: max(2rem, env(safe-area-inset-top)); }
+.alert-section-label { margin: 0 0 .3rem; font-size: .88rem; color: #c6ceff; font-weight: 650; }
+.alert-page .bulletin-title h1 { font: 650 clamp(1.85rem, 6vw, 3.1rem)/1.2 var(--localized-font, system-ui), sans-serif; }
+.alert-page .location-line p { font: 400 .9rem/1.4 var(--localized-font, system-ui), sans-serif; color: var(--muted); }
+.alert-location-link { display: inline-flex; align-items: center; gap: .4rem; min-height: 44px; color: var(--teal-dark); background: transparent; border: 0; padding: 0; }
+.alert-location-link svg { width: 16px; }
+.alert-page .bulletin-grid { grid-template-columns: minmax(0,1fr); }
+.alert-page .lead-column { position: static; }
+.alert-page .status-card,.alert-page .notice { background: #22283b; border: 1px solid #59637e; color: var(--ink); border-radius: 1.15rem; }
+.alert-page .status-card[data-feed-state=active] { background: #4d2035; border-color: #e994a4; }
+.alert-page .notice { margin-top: .35rem; }
+.alert-page .notice h3,.alert-page .status-text h2 { font-family: var(--localized-font, system-ui), sans-serif; }
+.alert-page .notice a,.alert-page .text-action { color: #c6ceff; }
+.alert-page .status-seal { color: #c6ceff; border-color: #687393; }
+.alert-page .hero-action { width: min(100%, 26rem); background: #363f5d; border-color: #7786a9; color: var(--ink); }
+.alert-page .hero-action:hover { background: #444f71; }
+.alert-page .coast-figure figcaption { color: var(--muted); }
+.alert-page .map-column { margin-top: .75rem; }
+.alert-page[data-mode=live] .coast-figure { display: none; }

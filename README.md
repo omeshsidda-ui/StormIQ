@@ -4,7 +4,7 @@ VayuAlert is a college prototype for reading Indian coastal bulletins and practi
 
 ## Home
 
-The home screen shows a map and weather for a representative point in your selected district. The marker represents the district, and weather can vary elsewhere in it. Open **Location** to switch areas, **Settings** to change language, or **Alerts** for the official bulletin and cyclone drill. The weather summary uses [Open-Meteo](https://open-meteo.com/) and the map uses [Natural Earth](https://www.naturalearthdata.com/) geography. The navigation adapts [Floating Liquid Glass Tab Bar](https://github.com/yangjjun0693/tabbar) and [Liquid Glass React](https://github.com/rdev/liquid-glass-react).
+The home screen shows the official bulletin’s status above the weather. A current matching warning displays the issuer’s headline and changes the district marker to a pulsing red beacon. Enable the siren on Home to hear one short signal per warning while the page is visible. Browsers require a tap to enable audio each time you load the app. The map and weather use a representative point in your selected district. The marker represents the district, and weather can vary elsewhere in it. Open the **Location** page to search or switch areas, **Settings** to change language, or **Alerts** for the official bulletin and cyclone drill. The weather summary uses [Open-Meteo](https://open-meteo.com/) and the map uses [Natural Earth](https://www.naturalearthdata.com/) geography. The navigation adapts [Floating Liquid Glass Tab Bar](https://github.com/yangjjun0693/tabbar) and [Liquid Glass React](https://github.com/rdev/liquid-glass-react).
 
 ## Choose your area and language
 

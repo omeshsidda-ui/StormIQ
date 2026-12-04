@@ -1,5 +1,6 @@
 'use client';
 
+import { usePathname, useRouter } from 'next/navigation';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { DEFAULT_DISTRICT_ID, getCoastalDistrict, getCoastalRegion, type CoastalDistrict } from '../lib/coast';
 import GlassNav, { type Tab } from './GlassNav';
@@ -7,23 +8,25 @@ import HomeMap from './HomeMap';
 import WeatherSummary from './WeatherSummary';
 import { homeCopy } from './homeCopy';
 import './home.css';
-import CoastMap from './CoastMap';
+import AlertBulletin from './AlertBulletin';
+import { useSiren } from './useSiren';
+import { sirenLabels } from './sirenCopy';
 import { copy, isLang, locales, type Lang } from './copy';
 import LocationPicker, { placeName } from './LocationPicker';
 
-const SACHET = 'https://sachet.ndma.gov.in/CapFeed';
+const paths: Record<Tab, string> = { home: '/', alerts: '/alerts', location: '/location', settings: '/settings' };
 const LANG_KEY = 'vayualert-language-v1';
 const DISTRICT_KEY = 'vayualert-district-v1';
-const POLL_MS = 180_000;
+const POLL_MS = 60_000;
 const MAX_FRESH_MS = 6 * 60_000;
 const defaultDistrict = getCoastalDistrict(DEFAULT_DISTRICT_ID)!;
 const allLanguages = Object.keys(locales).filter(isLang);
 
 type WarningText = { title: string; expiresAt: string; areas: string[]; language?: string };
-type Warning = WarningText & { id: string; issuer: string; issuedAt: string; url: string; translations?: WarningText[] };
+export type Warning = WarningText & { id: string; issuer: string; issuedAt: string; url: string; translations?: WarningText[] };
 type Snapshot = { checkedAt: string; alerts: Warning[] };
 type Feed = { district: string; snapshot: Snapshot | null; failed: boolean; busy: boolean };
-type FeedMode = 'checking' | 'active' | 'empty' | 'stale' | 'unavailable';
+export type FeedMode = 'checking' | 'active' | 'empty' | 'stale' | 'unavailable';
 
 function initialFeed(district: string): Feed {
   return { district, snapshot: null, failed: false, busy: true };
@@ -61,55 +64,15 @@ function decodeFeed(value: unknown, district: string): Snapshot | null {
   return { checkedAt: v.checkedAt, alerts: v.alerts };
 }
 
-function timestamp(iso: string, lang: Lang) {
-  return new Intl.DateTimeFormat([locales[lang].locale, 'en-IN'], {
-    day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Kolkata',
-  }).format(new Date(iso)) + ' IST';
-}
-
-function noticeUrl(value: string) {
-  try {
-    const url = new URL(value);
-    return url.protocol === 'https:' && !url.username && !url.password && !url.port &&
-      (url.hostname.endsWith('.gov.in') || url.hostname.endsWith('.nic.in')) ? url.href : SACHET;
-  } catch { return SACHET; }
-}
-
-function Fossil({ name }: { name: 'wave' | 'beacon' | 'flag' | 'alert' | 'speaker' | 'arrow' | 'back' | 'external' }) {
-  const common = { 'aria-hidden': true as const, fill: 'none', stroke: 'currentColor', strokeWidth: 1.7, strokeLinecap: 'round' as const, strokeLinejoin: 'round' as const };
-  if (name === 'wave') return <svg viewBox="0 0 54 38" aria-hidden="true" fill="currentColor"><path d="M1 13C10 13 14 3 23 3c7 0 11 6 17 6 4 0 8-2 13-4-4 7-10 10-15 10-6 0-10-5-16-5-8 0-12 5-21 3Z"/><path d="M0 23c10 0 14-9 24-9 7 0 10 5 16 5 4 0 9-3 13-5-4 7-9 11-15 11-6 0-10-5-16-5-8 0-13 5-22 3Z"/><path d="M4 32c8-1 12-8 21-8 7 0 10 5 16 5 4 0 7-3 11-4-3 6-8 9-13 9-5 0-10-4-15-4-8 0-12 4-20 2Z"/></svg>;
-  return <svg viewBox="0 0 24 24" {...common}>
-    {name === 'beacon' && <><path d="M9 8h6l2.2 12H6.8L9 8Zm-.7 0 3.7-4 3.7 4M12 4V2.5M5 20h14M10.8 20v-3h2.4v3"/><path d="M10 11h4m-4.6 3h5.2M3 7l3 1m-3 4 3-1m15-4-3 1m3 4-3-1"/></>}
-    {name === 'flag' && <><path d="M6 21V4m0 1h9l-1.8 2.5L15 10H6m-3 11h12m-2.3-3 2.1-2 2 2 3-4 2.2 4"/></>}
-    {name === 'alert' && <><path d="M9.9 4.4a2.4 2.4 0 0 1 4.2 0l7.2 12.3a2.4 2.4 0 0 1-2.1 3.6H4.8a2.4 2.4 0 0 1-2.1-3.6Z"/><path d="M12 9v4m0 3.4h.01"/></>}
-    {name === 'speaker' && <><path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M16 9a5 5 0 0 1 0 6m2.7-8.6a8.6 8.6 0 0 1 0 11.2"/></>}
-    {name === 'arrow' && <path d="M4 12h15m-5-5 5 5-5 5"/>}
-    {name === 'back' && <path d="M20 12H5m5-5-5 5 5 5"/>}
-    {name === 'external' && <><path d="M13 5h6v6m0-6-8 8"/><path d="M10 6H6a1 1 0 0 0-1 1v11a1 1 0 0 0 1 1h11a1 1 0 0 0 1-1v-4"/></>}
-  </svg>;
-}
-
-function Notice({ alert, lang }: { alert: Warning; lang: Lang }) {
-  const t = copy[lang];
-  return <article className="notice">
-    <p className="notice-original">{t.original}</p>
-    <h3 lang={primaryLanguage(alert.language)}>{alert.title}</h3>
-    <dl>
-      <div><dt>{t.issuer}</dt><dd>{alert.issuer}</dd></div>
-      <div><dt>{t.area}</dt><dd lang={primaryLanguage(alert.language)}>{alert.areas.join(' · ')}</dd></div>
-      <div><dt>{t.issue}</dt><dd><time dateTime={alert.issuedAt}>{timestamp(alert.issuedAt, lang)}</time></dd></div>
-      <div><dt>{t.expires}</dt><dd><time dateTime={alert.expiresAt}>{timestamp(alert.expiresAt, lang)}</time></dd></div>
-    </dl>
-    <a href={noticeUrl(alert.url)} target="_blank" rel="noreferrer">{t.notice} <Fossil name="external" /></a>
-  </article>;
-}
-
 export default function Bulletin() {
   const [lang, setLang] = useState<Lang>('en');
   const [district, setDistrict] = useState<CoastalDistrict>(defaultDistrict);
-  const [tab, setTab] = useState<Tab>('home');
+  const pathname = usePathname();
+  const router = useRouter();
+  const tab = (Object.keys(paths) as Tab[]).find(key => paths[key] === pathname) ?? 'home';
   const [ready, setReady] = useState(false);
-  const [drill, setDrill] = useState(false);
+  const [exerciseOpen, setDrill] = useState(false);
+  const drill = tab === 'alerts' && exerciseOpen;
   const [feed, setFeed] = useState<Feed>(() => initialFeed(defaultDistrict.id));
   const [clock, setClock] = useState(0);
   const [speech, setSpeech] = useState<'quiet' | 'reading' | 'unavailable'>('quiet');
@@ -188,7 +151,12 @@ export default function Bulletin() {
     const timer = window.setInterval(() => {
       if (document.visibilityState === 'visible') void refresh();
     }, POLL_MS);
+    function checkOnReturn() {
+      if (document.visibilityState === 'visible' && !controller.current) void refresh();
+    }
+    document.addEventListener('visibilitychange', checkOnReturn);
     return () => {
+      document.removeEventListener('visibilitychange', checkOnReturn);
       window.clearInterval(timer);
       cancelRefresh();
     };
@@ -199,6 +167,13 @@ export default function Bulletin() {
     if (typeof window !== 'undefined' && 'speechSynthesis' in window) window.speechSynthesis.cancel();
     setSpeech('quiet');
   }, []);
+
+  useEffect(() => {
+    if (tab !== 'alerts' && exerciseOpen) {
+      cancelSpeech();
+      setDrill(false);
+    }
+  }, [tab, exerciseOpen, cancelSpeech]);
 
   function selectLanguage(next: Lang) {
     if (lang === next) return;
@@ -266,25 +241,56 @@ export default function Bulletin() {
     Date.parse(a.issuedAt) <= now && [a, ...(a.translations ?? [])].every(text => Date.parse(text.expiresAt) <= now));
   const liveHeading = state === 'active' ? t.activeFor(districtName) : state === 'empty' ? t.empty : state === 'stale' ? t.stale : state === 'unavailable' ? t.unavailable : t.firstCheck;
 
+  const freshWarning = !drill && state === 'active';
+  const siren = useSiren(freshWarning ? alerts.map(alert => JSON.stringify([alert.issuer, alert.id, alert.issuedAt])) : [], district.id);
+  const sound = sirenLabels(lang);
+
   function navigate(next: Tab) {
-    if (drill) {
-      cancelSpeech();
-      setDrill(false);
-    }
-    setTab(next);
-    window.scrollTo({ top: 0, behavior: 'instant' });
+    if (next !== tab) router.push(paths[next]);
   }
 
-  const nav = <GlassNav active={tab} onChange={navigate} lang={lang} />;
-  if (tab !== 'alerts') return <>
-    <main className="weather-home">
-      <HomeMap district={district} lang={lang} />
+  const nav = <>
+    {siren.sounding && (tab === 'alerts' || tab === 'location') &&
+      <button className="floating-silence" type="button" onClick={siren.silence}>{sound.silence}</button>}
+    <GlassNav active={tab} onChange={navigate} lang={lang} />
+  </>;
+  const soundControls = <div className="siren-controls">
+    <button type="button" onClick={() => void siren.toggle()}>{siren.enabled ? sound.disableSiren : sound.enableSiren}</button>
+    {siren.sounding && <button type="button" onClick={siren.silence}>{sound.silence}</button>}
+    {siren.unavailable && <span role="status">{sound.sirenUnavailable}</span>}
+  </div>;
+
+  if (tab === 'location') return <>
+    <LocationPicker district={district} lang={lang} onSelect={next => {
+      selectDistrict(next);
+      router.replace(paths.home);
+    }} />
+    {nav}
+  </>;
+
+  if (tab === 'alerts') return <>
+    <AlertBulletin lang={lang} districtName={districtName} regionName={regionName} isVisakhapatnam={isVisakhapatnam}
+      drill={drill} state={state} liveHeading={liveHeading} expiredSinceCheck={expiredSinceCheck}
+      checkedAt={snapshot?.checkedAt} alerts={alerts} busy={busy} speech={speech} heading={heading}
+      refresh={() => void refresh()} changeMode={changeMode} readDrill={readDrill} onLocation={() => navigate('location')} />
+    {nav}
+  </>;
+
+  return <>
+    <main className="weather-home" data-tab={tab}>
+      <HomeMap district={district} lang={lang} warning={freshWarning} />
       <div className="sky-wash" aria-hidden="true" />
       <section className="home-readout" aria-labelledby="home-place">
         <h1 id="home-place">{districtName}</h1>
-        <WeatherSummary key={district.id} districtId={district.id} lang={lang} />
-        {(state === 'active' || state === 'stale' && alerts.length > 0) &&
-          <button className="weather-alert-link" onClick={() => navigate('alerts')}>{liveHeading} ›</button>}
+        <div className="home-alert-status" data-state={state}>
+          <div role={freshWarning ? 'alert' : 'status'}>
+            <h2>{liveHeading}</h2>
+            {freshWarning && <p lang={primaryLanguage(alerts[0].language)}>{alerts[0].title}</p>}
+          </div>
+          <button type="button" onClick={() => navigate('alerts')}>{sound.viewAlerts} ›</button>
+        </div>
+        {soundControls}
+        {ready && <WeatherSummary key={district.id} districtId={district.id} lang={lang} />}
       </section>
       {tab === 'settings' && <section className="home-settings" aria-labelledby="home-settings-title">
         <h2 id="home-settings-title">{homeCopy[lang].settings}</h2>
@@ -294,71 +300,7 @@ export default function Bulletin() {
           </select>
         </label>
       </section>}
-      {tab === 'location' && <LocationPicker initiallyOpen district={district} lang={lang} onSelect={selectDistrict} onDismiss={() => setTab('home')} />}
     </main>
     {nav}
   </>;
-
-  return <><div className="bulletin-shell" data-mode={drill ? 'drill' : 'live'}>
-    <header className="masthead">
-      <div className="wordmark"><Fossil name="wave" /><span>VayuAlert</span></div>
-      <label className="language">
-        <span className="sr-only">{t.languages}</span>
-        <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.5"><circle cx="12" cy="12" r="8.5" /><ellipse cx="12" cy="12" rx="4" ry="8.5" /><path d="M4 12h16" /></svg>
-        <select lang={lang} value={lang} onChange={event => { if (isLang(event.target.value)) selectLanguage(event.target.value); }}>
-          {languages.map(language => <option key={language} value={language} lang={language}>{locales[language].name}</option>)}
-        </select>
-      </label>
-    </header>
-
-    <main aria-labelledby="page-title" className="bulletin-main">
-      {drill && <p className="exercise-stamp"><Fossil name="alert" /><strong>{t.exercise}</strong>{lang !== 'en' && <span lang="en">EXERCISE</span>}</p>}
-      <div className="bulletin-title">
-        <h1 id="page-title" ref={heading} tabIndex={-1}>{drill ? t.drillTitle : districtName}</h1>
-        <div className="location-line" role="group" aria-label={t.location}>
-          <p>{drill ? `${districtName} · ${regionName}` : `${regionName} · ${t.district}`}</p>
-          <LocationPicker district={district} lang={lang} onSelect={selectDistrict} />
-        </div>
-      </div>
-
-      <div className="bulletin-grid">
-        <section className="lead-column" aria-label={drill ? t.exerciseHeading : t.sourceHeading}>
-          <div className="status-card" data-feed-state={drill ? 'exercise' : state}>
-            <span className="status-seal"><Fossil name={drill ? 'flag' : 'beacon'} /></span>
-            <div className="status-text" aria-live="polite">
-              <h2>{drill ? t.exerciseHeading : liveHeading}</h2>
-              {drill && <p>{t.exerciseBody}</p>}
-              {!drill && state === 'empty' && <p>{expiredSinceCheck ? t.expiredSinceCheck + ' ' + t.emptyText : t.emptyText}</p>}
-              {!drill && state === 'unavailable' && <p>{t.unavailableText}</p>}
-              {!drill && state === 'stale' && <p>{t.staleText}</p>}
-            </div>
-          </div>
-
-          {!drill && <div className="observations">
-            <p className="observation-time" aria-live="polite">
-              {snapshot ? <>{t.lastCheck}: <time dateTime={snapshot.checkedAt}>{timestamp(snapshot.checkedAt, lang)}</time></> : t.noCheck}
-            </p>
-            <button className="text-action" type="button" onClick={() => void refresh()} disabled={busy}>{busy ? t.checking : t.refresh}</button>
-          </div>}
-          {!drill && state === 'active' && <span className="sr-only" role="status">{t.shown}: {alerts.length}</span>}
-          {!drill && alerts.length > 0 && <div className="notices">{alerts.map(alert => <Notice key={`${alert.issuer}:${alert.id}:${alert.issuedAt}`} alert={alert} lang={lang} />)}</div>}
-          {!drill && state === 'stale' && !alerts.length && <p className="stale-empty">{t.staleEmpty}</p>}
-        </section>
-
-        <section className="map-column" aria-label={drill ? t.drillTitle : isVisakhapatnam ? t.mapTitle : t.mapGenericTitle}>
-          <CoastMap lang={lang} drill={drill} visakhapatnam={isVisakhapatnam} />
-          {drill ? <div className="drill-actions">
-            <button className="hero-action rust" type="button" onClick={readDrill}><Fossil name="speaker" />{speech === 'reading' ? t.stop : t.listen}</button>
-            {speech !== 'quiet' && <p className="speech-note" role="status">{speech === 'reading' ? t.reading : t.noVoice}</p>}
-            <button className="hero-action outline" type="button" onClick={() => changeMode(false)}><Fossil name="back" />{t.back}</button>
-          </div> : <button className="hero-action teal" type="button" onClick={() => changeMode(true)}>{t.tryDrill}<Fossil name="arrow" /></button>}
-        </section>
-      </div>
-    </main>
-
-    <footer className="bulletin-footer">
-      <div><span className="footer-mark"><Fossil name="beacon" /></span><div><span className="source-label">{t.sourceHeading}</span><a href={SACHET} target="_blank" rel="noreferrer">{t.sourceLink} <Fossil name="external" /></a></div></div>
-      <p>{t.prototype}</p>
-    </footer>
-  </div>{nav}</>;
 }

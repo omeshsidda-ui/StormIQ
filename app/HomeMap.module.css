@@ -39,3 +39,32 @@
   box-shadow: 0 0 15px #fe85aa96;
   content: '';
 }
+
+.marker[data-warning=true] { color: #fff5f5; background: none; }
+.marker[data-warning=true]::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border: 1px solid #ff787d9c;
+  border-radius: 50%;
+  background: #d92b484d;
+  animation: warning-pulse 1.7s ease-in-out infinite;
+}
+.marker[data-warning=true]::after { content: none; }
+.marker svg {
+  position: relative;
+  width: 39px;
+  height: 39px;
+  padding: 8px;
+  border: 1px solid #ffc4c7;
+  border-radius: 50%;
+  background: #a91f38;
+  box-shadow: 0 0 20px #ff4f6480;
+}
+@keyframes warning-pulse {
+  0%, 100% { transform: scale(.85); opacity: .65; }
+  50% { transform: scale(1.12); opacity: 1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .marker[data-warning=true]::before { animation: none; }
+}

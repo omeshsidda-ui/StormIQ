@@ -1,0 +1,122 @@
+.location-page {
+  min-height: 100vh;
+  min-height: 100svh;
+  padding: max(30px, calc(env(safe-area-inset-top) + 18px)) max(18px, env(safe-area-inset-right)) var(--glass-nav-clearance, 96px) max(18px, env(safe-area-inset-left));
+  background: linear-gradient(165deg, #30384f, #202333 18rem, #171a26 36rem);
+  color: #f1f3ff;
+  color-scheme: dark;
+  font-family: var(--localized-font, system-ui, sans-serif);
+}
+
+.location-content {
+  max-width: 42rem;
+  margin-inline: auto;
+}
+
+.location-page-header h1 {
+  margin: 0;
+  font-size: clamp(1.65rem, 6vw, 2.5rem);
+  line-height: 1.28;
+}
+
+.location-page-header p {
+  margin: .4rem 0 1.25rem;
+  color: #c4cade;
+  font-size: .86rem;
+}
+
+.location-page-header strong {
+  display: block;
+  margin-top: .12rem;
+  color: #eceeff;
+  font-size: .98rem;
+}
+
+.district-filters {
+  display: grid;
+  gap: .7rem 1rem;
+  align-items: end;
+  margin-bottom: 1.25rem;
+}
+
+.district-filters label {
+  display: grid;
+  min-width: 0;
+  gap: .3rem;
+  color: #e0e5f7;
+  font-size: .86rem;
+  font-weight: 600;
+}
+
+.district-filters input,
+.district-filters select {
+  width: 100%;
+  min-width: 0;
+  min-height: 46px;
+  padding: .45rem .65rem;
+  border: 1px solid #616981;
+  border-radius: .7rem;
+  background: #202535;
+  color: #f1f3ff;
+  font-size: 1rem;
+  font-weight: 400;
+}
+
+.district-search { position: relative; }
+.district-search input { padding-inline-start: 2.5rem; }
+.district-search svg {
+  position: absolute;
+  top: 50%;
+  inset-inline-start: .75rem;
+  width: 19px;
+  height: 19px;
+  transform: translateY(-50%);
+  color: #c4cade;
+  pointer-events: none;
+}
+
+.district-groups { display: grid; gap: 1.15rem; }
+.district-group h2 {
+  margin: 0 0 .4rem;
+  color: #d5daeb;
+  font-size: .9rem;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.district-group ul {
+  overflow: hidden;
+  margin: 0;
+  padding: 0;
+  border: 1px solid #444b61;
+  border-radius: .85rem;
+  background: #262b3d;
+  list-style: none;
+}
+
+.district-group li + li { border-top: 1px solid #444b61; }
+.district-group button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .5rem;
+  width: 100%;
+  min-height: 46px;
+  padding: .55rem .75rem;
+  border: 0;
+  background: transparent;
+  color: #f1f3ff;
+  text-align: start;
+}
+
+.district-group button svg { width: 17px; height: 17px; color: #a9b5d1; }
+.district-group button:hover { background: #323a51; }
+.district-group button[aria-current] { background: #363d58; color: #e4e5ff; font-weight: 700; }
+.district-group button[aria-current] svg { color: #c7cbff; }
+.district-group button:focus-visible { outline: 2px solid #d9dcff; outline-offset: -3px; }
+.district-filters :is(input, select):focus-visible { outline-color: #c7cbff; }
+.district-empty { margin: 0; color: #d5daeb; }
+
+@media (min-width: 560px) {
+  .district-filters { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); }
+}
