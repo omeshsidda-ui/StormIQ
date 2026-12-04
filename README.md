@@ -2,6 +2,10 @@
 
 VayuAlert is a college prototype for reading Indian coastal bulletins and practising a cyclone drill. For official warnings and instructions, consult [NDMA SACHET](https://sachet.ndma.gov.in/).
 
+## Home
+
+The home screen shows a map and weather for a representative point in your selected district. The marker represents the district, and weather can vary elsewhere in it. Open **Location** to switch areas, **Settings** to change language, or **Alerts** for the official bulletin and cyclone drill. The weather summary uses [Open-Meteo](https://open-meteo.com/) and the map uses [Natural Earth](https://www.naturalearthdata.com/) geography. The navigation adapts [Floating Liquid Glass Tab Bar](https://github.com/yangjjun0693/tabbar) and [Liquid Glass React](https://github.com/rdev/liquid-glass-react).
+
 ## Choose your area and language
 
 Choose the district or coastal administrative area containing your location. The catalog includes 84 choices, with separate entries for Mahe and Yanam. The picker covers the coasts of Andhra Pradesh, Goa, Gujarat, Karnataka, Kerala, Maharashtra, Odisha, Tamil Nadu and West Bengal, plus the coastal areas of Puducherry, Dadra and Nagar Haveli and Daman and Diu, the Andaman and Nicobar Islands, and Lakshadweep. The bulletin filters by the selected area. An individual notice may apply to only part of it. [Government of India coastal coverage](https://www.pib.gov.in/PressReleasePage.aspx?PRID=2256357)

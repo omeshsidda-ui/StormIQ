@@ -2,6 +2,11 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { DEFAULT_DISTRICT_ID, getCoastalDistrict, getCoastalRegion, type CoastalDistrict } from '../lib/coast';
+import GlassNav, { type Tab } from './GlassNav';
+import HomeMap from './HomeMap';
+import WeatherSummary from './WeatherSummary';
+import { homeCopy } from './homeCopy';
+import './home.css';
 import CoastMap from './CoastMap';
 import { copy, isLang, locales, type Lang } from './copy';
 import LocationPicker, { placeName } from './LocationPicker';
@@ -102,6 +107,7 @@ function Notice({ alert, lang }: { alert: Warning; lang: Lang }) {
 export default function Bulletin() {
   const [lang, setLang] = useState<Lang>('en');
   const [district, setDistrict] = useState<CoastalDistrict>(defaultDistrict);
+  const [tab, setTab] = useState<Tab>('home');
   const [ready, setReady] = useState(false);
   const [drill, setDrill] = useState(false);
   const [feed, setFeed] = useState<Feed>(() => initialFeed(defaultDistrict.id));
@@ -260,7 +266,40 @@ export default function Bulletin() {
     Date.parse(a.issuedAt) <= now && [a, ...(a.translations ?? [])].every(text => Date.parse(text.expiresAt) <= now));
   const liveHeading = state === 'active' ? t.activeFor(districtName) : state === 'empty' ? t.empty : state === 'stale' ? t.stale : state === 'unavailable' ? t.unavailable : t.firstCheck;
 
-  return <div className="bulletin-shell" data-mode={drill ? 'drill' : 'live'}>
+  function navigate(next: Tab) {
+    if (drill) {
+      cancelSpeech();
+      setDrill(false);
+    }
+    setTab(next);
+    window.scrollTo({ top: 0, behavior: 'instant' });
+  }
+
+  const nav = <GlassNav active={tab} onChange={navigate} lang={lang} />;
+  if (tab !== 'alerts') return <>
+    <main className="weather-home">
+      <HomeMap district={district} lang={lang} />
+      <div className="sky-wash" aria-hidden="true" />
+      <section className="home-readout" aria-labelledby="home-place">
+        <h1 id="home-place">{districtName}</h1>
+        <WeatherSummary key={district.id} districtId={district.id} lang={lang} />
+        {(state === 'active' || state === 'stale' && alerts.length > 0) &&
+          <button className="weather-alert-link" onClick={() => navigate('alerts')}>{liveHeading} ›</button>}
+      </section>
+      {tab === 'settings' && <section className="home-settings" aria-labelledby="home-settings-title">
+        <h2 id="home-settings-title">{homeCopy[lang].settings}</h2>
+        <label>{t.languages}
+          <select value={lang} onChange={event => { if (isLang(event.target.value)) selectLanguage(event.target.value); }}>
+            {languages.map(language => <option key={language} value={language} lang={language}>{locales[language].name}</option>)}
+          </select>
+        </label>
+      </section>}
+      {tab === 'location' && <LocationPicker initiallyOpen district={district} lang={lang} onSelect={selectDistrict} onDismiss={() => setTab('home')} />}
+    </main>
+    {nav}
+  </>;
+
+  return <><div className="bulletin-shell" data-mode={drill ? 'drill' : 'live'}>
     <header className="masthead">
       <div className="wordmark"><Fossil name="wave" /><span>VayuAlert</span></div>
       <label className="language">
@@ -321,5 +360,5 @@ export default function Bulletin() {
       <div><span className="footer-mark"><Fossil name="beacon" /></span><div><span className="source-label">{t.sourceHeading}</span><a href={SACHET} target="_blank" rel="noreferrer">{t.sourceLink} <Fossil name="external" /></a></div></div>
       <p>{t.prototype}</p>
     </footer>
-  </div>;
+  </div>{nav}</>;
 }

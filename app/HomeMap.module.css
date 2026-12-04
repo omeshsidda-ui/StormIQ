@@ -1,0 +1,41 @@
+.map {
+  --map-focus: 65%;
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  background: #141823;
+}
+
+.canvas {
+  position: absolute;
+  top: var(--map-focus);
+  left: 50%;
+  width: max(100%, 100svh);
+  height: 100%;
+  overflow: visible;
+  transform: translate(-50%, -50%);
+}
+
+.marker {
+  position: absolute;
+  top: var(--map-focus);
+  left: 50%;
+  display: grid;
+  width: clamp(74px, 11vw, 108px);
+  aspect-ratio: 1;
+  place-items: center;
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  background: radial-gradient(circle, #f3789f38 0%, #f3789f1d 48%, #f3789f0f 70%, transparent 73%);
+}
+
+.marker::after {
+  width: 14px;
+  height: 14px;
+  border: 2px solid #fff5f8;
+  border-radius: 50%;
+  background: #ff8db4;
+  box-shadow: 0 0 15px #fe85aa96;
+  content: '';
+}

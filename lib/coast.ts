@@ -1,3 +1,5 @@
+import { DISTRICT_COORDINATES } from "./coastCoordinates.ts";
+
 export interface CoastalDistrict {
   id: string;
   name: string;
@@ -6,6 +8,7 @@ export interface CoastalDistrict {
   languages: readonly string[];
   aliases: readonly string[];
   searchAliases: readonly string[];
+  coordinates: readonly [latitude: number, longitude: number];
   lgdCode?: string;
 }
 
@@ -65,7 +68,7 @@ const SEARCH_ALIASES: Readonly<Record<string, readonly string[]>> = {
 };
 
 type DistrictEntry = readonly [
-  id: string,
+  id: keyof typeof DISTRICT_COORDINATES,
   name: string,
   localName: string,
   lgdCode: string | null,
@@ -92,6 +95,7 @@ function region(
       languages: districtLanguages,
       aliases: districtAliases,
       searchAliases: SEARCH_ALIASES[districtId] ?? [],
+      coordinates: DISTRICT_COORDINATES[districtId],
       ...(lgdCode ? { lgdCode } : {}),
     })),
   };

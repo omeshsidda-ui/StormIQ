@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { COASTAL_REGIONS, type CoastalDistrict } from '../lib/coast';
 import { copy, type Lang } from './copy';
 
@@ -13,7 +13,9 @@ function searchText(value: string) {
     .trim();
 }
 
-export default function LocationPicker({ district, lang, onSelect }: {
+export default function LocationPicker({ district, lang, onSelect, initiallyOpen = false, onDismiss }: {
+  initiallyOpen?: boolean;
+  onDismiss?: () => void;
   district: CoastalDistrict;
   lang: Lang;
   onSelect: (district: CoastalDistrict) => void;
@@ -21,7 +23,13 @@ export default function LocationPicker({ district, lang, onSelect }: {
   const t = copy[lang];
   const dialog = useRef<HTMLDialogElement>(null);
   const searchInput = useRef<HTMLInputElement>(null);
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(initiallyOpen);
+  useEffect(() => {
+    if (initiallyOpen) {
+      dialog.current?.showModal();
+      searchInput.current?.focus();
+    }
+  }, [initiallyOpen]);
   const [query, setQuery] = useState('');
   const [regionFilter, setRegionFilter] = useState('');
   const terms = searchText(query).split(/\s+/u);
@@ -45,13 +53,13 @@ export default function LocationPicker({ district, lang, onSelect }: {
   }
 
   return <>
-    <button className="location-trigger" type="button" aria-haspopup="dialog" onClick={openPicker}>
+    {!initiallyOpen && <button className="location-trigger" type="button" aria-haspopup="dialog" onClick={openPicker}>
       <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
         <path d="M19 10c0 5-7 10-7 10S5 15 5 10a7 7 0 1 1 14 0Z" /><circle cx="12" cy="10" r="2.3" />
       </svg>
       {t.changeLocation}
-    </button>
-    <dialog ref={dialog} className="location-dialog" aria-labelledby="location-title" onClose={() => setOpen(false)}>
+    </button>}
+    <dialog ref={dialog} className="location-dialog" aria-labelledby="location-title" onClose={() => { setOpen(false); onDismiss?.(); }}>
       <div className="location-dialog-header">
         <h2 id="location-title">{t.changeLocation}</h2>
         <button className="close-picker" type="button" aria-label={t.close} onClick={() => dialog.current?.close()}>

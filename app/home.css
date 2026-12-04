@@ -1,0 +1,65 @@
+.weather-home {
+  position: relative;
+  isolation: isolate;
+  min-height: 100svh;
+  height: 100dvh;
+  overflow: hidden;
+  color: #f7f8ff;
+  background: #151722;
+  font-family: var(--localized-font, system-ui), sans-serif;
+}
+.sky-wash {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(180deg, rgba(79,121,173,.92), rgba(62,88,126,.76) 14%, rgba(45,50,72,.34) 30%, transparent 52%);
+}
+.home-readout {
+  position: relative;
+  text-align: center;
+  margin: 0 auto;
+  padding: max(6.8svh,env(safe-area-inset-top)) 1rem 0;
+  max-width: 38rem;
+  text-shadow: 0 1px 10px #17203838;
+}
+.home-readout h1 {
+  margin: 0;
+  font: 400 clamp(1.5rem, 4.7vw, 2.1rem)/1.25 var(--localized-font,system-ui),sans-serif;
+  letter-spacing: -.035em;
+}
+.weather-alert-link,.home-settings {
+  color: #fff;
+  background: #202433eb;
+  border: 1px solid #ffffff40;
+  border-radius: 1.4rem;
+}
+.weather-alert-link { padding: .55rem .9rem; margin-top: .75rem; }
+.home-settings {
+  position: absolute;
+  bottom: calc(7rem + env(safe-area-inset-bottom));
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(90%, 27rem);
+  padding: 1.2rem 1.4rem;
+  box-shadow: 0 16px 48px #090b1745;
+}
+.home-settings h2 { margin: 0 0 1rem; font-size: 1.2rem; }
+.home-settings label {display:flex; align-items:center; justify-content:space-between; gap:1rem;}
+.home-settings select {color-scheme:dark; max-width:58%; padding:.45rem; border-radius:.6rem;}
+.bulletin-shell { padding-bottom: calc(6.5rem + env(safe-area-inset-bottom)); }
+
+.weather-home .location-dialog {
+  --cream: #202431;
+  --ink: #f4f4ff;
+  --muted: #c1c4d5;
+  --rule: #474d62;
+  --teal-dark: #b9bcff;
+  color-scheme: dark;
+  border-color: var(--rule);
+  border-radius: 1.4rem;
+}
+.weather-home .location-dialog::backdrop { background: #080c1d99; }
+.weather-home .location-dialog-header h2 { font-family: inherit; }
+.weather-home .location-filters :is(input,select) { background: #181c29; }
+.weather-home .location-results button:is(:hover,[aria-current=true]),
+.weather-home .close-picker:hover { background: #34384a; }

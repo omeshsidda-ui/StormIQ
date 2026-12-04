@@ -1,0 +1,112 @@
+:root {
+  --glass-nav-bottom: max(2.5vh, calc(env(safe-area-inset-bottom) + 8px));
+  --glass-nav-clearance: calc(76px + var(--glass-nav-bottom));
+}
+
+.glass-nav {
+  position: fixed;
+  z-index: 20;
+  bottom: var(--glass-nav-bottom);
+  left: 50%;
+  width: min(92%, 420px);
+  min-height: 64px;
+  padding: 5px;
+  transform: translateX(-50%);
+  border: 1px solid #d2d8eb6b;
+  border-radius: 999px;
+  box-shadow: 0 9px 22px #0406106b;
+  color: #f0f2fb;
+}
+
+.glass-nav::before,
+.glass-nav::after,
+.glass-nav-refraction {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  border-radius: inherit;
+}
+
+.glass-nav::before {
+  content: '';
+  backdrop-filter: blur(17px) saturate(125%);
+  -webkit-backdrop-filter: blur(17px) saturate(125%);
+}
+
+.glass-nav::after {
+  content: '';
+  background:
+    radial-gradient(106px 60px at var(--rim-x, 50%) var(--rim-y, 0%), #dbe5ff19, transparent 80%),
+    linear-gradient(180deg, #555969d9, #2b2e3de3);
+  box-shadow: inset 0 1px 0 #f1f4ff65, inset 0 -1px 0 #1517245e;
+}
+
+.glass-nav-effect > .glass {
+  width: 100%;
+  height: 100%;
+  box-shadow: none !important;
+}
+
+.glass-nav-tabs {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  min-height: 52px;
+}
+
+.glass-nav-tabs::before {
+  content: '';
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 25%;
+  transform: translateX(calc(var(--active-tab) * 100%));
+  border: 1px solid #ccd6ff29;
+  border-radius: 999px;
+  background: linear-gradient(180deg, #35384cec, #222436f6);
+  box-shadow: 0 2px 6px #0b0c1940, inset 0 1px 1px #d6dcff1f;
+  transition: transform 360ms cubic-bezier(.34, 1.56, .64, 1);
+  pointer-events: none;
+}
+
+.glass-nav-tabs button {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  gap: 3px;
+  min-width: 0;
+  min-height: 52px;
+  padding: 4px 2px;
+  border: none;
+  border-radius: 999px;
+  background: transparent;
+  color: inherit;
+  font-family: var(--localized-font, system-ui, sans-serif);
+  font-size: clamp(.62rem, 2.64vw, .72rem);
+  font-weight: 600;
+  line-height: 1.18;
+  text-align: center;
+  overflow-wrap: anywhere;
+  -webkit-tap-highlight-color: transparent;
+  transition: color 180ms ease;
+}
+
+.glass-nav-tabs button svg { width: 22px; height: 22px; }
+.glass-nav-tabs button[aria-current] { color: #c7cbff; }
+.glass-nav-tabs button:focus-visible { outline: 2px solid #dde0ff; outline-offset: -3px; }
+
+@media (hover: hover) {
+  .glass-nav-tabs button:not([aria-current]):hover { background: #d8e0ff18; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .glass-nav-tabs::before { transition: none; }
+}
+
+@media (forced-colors: active) {
+  .glass-nav { background: Canvas; color: CanvasText; }
+  .glass-nav-refraction { display: none; }
+  .glass-nav-tabs button[aria-current] { color: Highlight; outline: 2px solid Highlight; outline-offset: -3px; }
+}

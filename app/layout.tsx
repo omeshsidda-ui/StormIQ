@@ -18,7 +18,7 @@ export const metadata: Metadata = {
   icons: { icon: "/favicon.svg" },
 };
 
-export const viewport: Viewport = { width: "device-width", initialScale: 1, themeColor: "#f4f0e5" };
+export const viewport: Viewport = { width: "device-width", initialScale: 1, themeColor: "#486e9b", viewportFit: "cover" };
 
 export default function Layout({ children }: { children: ReactNode }) {
   return <html lang="en"><body>{children}</body></html>;
