@@ -15,8 +15,10 @@ import { copy, isLang, locales, type Lang } from './copy';
 import LocationPicker, { placeName } from './LocationPicker';
 
 const paths: Record<Tab, string> = { home: '/', alerts: '/alerts', location: '/location', settings: '/settings' };
-const LANG_KEY = 'vayualert-language-v1';
-const DISTRICT_KEY = 'vayualert-district-v1';
+const LANG_KEY = 'stormiq-language-v1';
+const DISTRICT_KEY = 'stormiq-district-v1';
+const LEGACY_LANG_KEY = 'vayualert-language-v1';
+const LEGACY_DISTRICT_KEY = 'vayualert-district-v1';
 const POLL_MS = 60_000;
 const MAX_FRESH_MS = 6 * 60_000;
 const defaultDistrict = getCoastalDistrict(DEFAULT_DISTRICT_ID)!;
@@ -87,13 +89,17 @@ export default function Bulletin() {
 
   useEffect(() => {
     try {
-      const savedLanguage = localStorage.getItem(LANG_KEY);
+      const currentLanguage = localStorage.getItem(LANG_KEY);
+      const currentDistrict = localStorage.getItem(DISTRICT_KEY);
+      const savedLanguage = currentLanguage ?? localStorage.getItem(LEGACY_LANG_KEY);
+      const savedDistrict = getCoastalDistrict(currentDistrict ?? localStorage.getItem(LEGACY_DISTRICT_KEY) ?? '');
       if (isLang(savedLanguage)) setLang(savedLanguage);
-      const savedDistrict = getCoastalDistrict(localStorage.getItem(DISTRICT_KEY) ?? '');
       if (savedDistrict) {
         setDistrict(savedDistrict);
         setFeed(initialFeed(savedDistrict.id));
       }
+      if (currentLanguage === null && isLang(savedLanguage)) localStorage.setItem(LANG_KEY, savedLanguage);
+      if (currentDistrict === null && savedDistrict) localStorage.setItem(DISTRICT_KEY, savedDistrict.id);
     } catch { /* Preferences are optional when storage is unavailable. */ }
     setReady(true);
   }, []);

@@ -13,7 +13,7 @@ import "@fontsource/noto-sans-tamil/tamil-400.css";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "VayuAlert | India Coastal Warning Bulletin",
+  title: "StormIQ | India Coastal Warning Bulletin",
   description: "A multilingual district bulletin for coastal India, with official NDMA SACHET notices and a separate cyclone preparedness exercise.",
   icons: { icon: "/favicon.svg" },
 };

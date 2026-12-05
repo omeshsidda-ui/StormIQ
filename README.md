@@ -1,6 +1,6 @@
-# VayuAlert
+# StormIQ
 
-VayuAlert is a college prototype for reading Indian coastal bulletins and practising a cyclone drill. For official warnings and instructions, consult [NDMA SACHET](https://sachet.ndma.gov.in/).
+StormIQ is a college prototype for reading Indian coastal bulletins and practising a cyclone drill. For official warnings and instructions, consult [NDMA SACHET](https://sachet.ndma.gov.in/).
 
 ## Home
 
